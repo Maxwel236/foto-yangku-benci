@@ -26,7 +26,7 @@ const art=document.createElement('canvas'),a=art.getContext('2d');
 const COLS=220,S=8;
 let biner=false,anim=0,intro=0,foto;
 const acak=()=>{const C=biner?"01":"<>/{}()=;+*#%@&$?!";return C[Math.random()*C.length|0]};
-let W,H,dots=[],kode=[],mulai=0,bawaan=true,rekam=false,hujan=[];
+let W,H,dots=[],kode=[],mulai=0,bawaan=true,rekam=false,hujan=[],exporting=false;
 
 function ukuran(){const d=Math.min(devicePixelRatio||1,2);W=c.width=innerWidth*d;H=c.height=innerHeight*d}
 addEventListener('resize',ukuran);ukuran();
@@ -80,7 +80,7 @@ function kamera(t){
 }
 
 function gambar(now){
-  requestAnimationFrame(gambar);
+  if(!exporting)requestAnimationFrame(gambar);
   x.globalAlpha=1;x.fillStyle='#030203';x.fillRect(0,0,W,H);
   if(!mulai)return;
   const t=(now-mulai)/1000;
@@ -135,13 +135,76 @@ tm.onclick=()=>{biner=!biner;tm.textContent='Mode: '+(biner?'Biner':'ASCII');if(
 ta.onclick=()=>{anim=(anim+1)%SUDUT.length;ta.textContent=SUDUT[anim][0];mulai=performance.now()};
 document.getElementById('intro').onclick=()=>{intro=(intro+1)%NAMA_INTRO.length;document.getElementById('intro').textContent=NAMA_INTRO[intro];mulai=performance.now()};
 document.getElementById('u').onclick=()=>mulai=performance.now();
-document.getElementById('dl').onclick=()=>{
-  if(!c.captureStream||!window.MediaRecorder){alert('Browser ini belum mendukung perekaman video.');return}
-  const stream=c.captureStream(30),mime=['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
-  const rec=new MediaRecorder(stream,mime?{mimeType:mime}:{}),chunks=[];
-  rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
-  rec.onstop=()=>{const blob=new Blob(chunks,{type:rec.mimeType||'video/webm'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='potret-ascii.webm';a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);stream.getTracks().forEach(t=>t.stop());document.getElementById('dl').textContent='Unduh video'};
-  document.getElementById('dl').textContent='Merekam...';mulai=performance.now();rec.start();setTimeout(()=>{if(rec.state==='recording')rec.stop()},25000);
+document.getElementById('dl').onclick=async()=>{
+  const tombol=document.getElementById('dl');
+  if(exporting)return;
+  if(!('VideoEncoder' in window)||!('VideoFrame' in window)){
+    alert('Browser belum mendukung ekspor video langsung. Coba gunakan Chrome versi terbaru.');
+    return;
+  }
+  tombol.disabled=true;
+  tombol.textContent='Membuat video...';
+  exporting=true;
+  const fps=30,durasi=25,total=fps*durasi;
+  const lebar=c.width,tinggi=c.height;
+  const hujanAwal=hujan.map(d=>({...d}));
+  try{
+    const {Muxer,ArrayBufferTarget}=await import('https://cdn.jsdelivr.net/npm/webm-muxer@5.1.4/build/webm-muxer.mjs');
+    const target=new ArrayBufferTarget();
+    const muxer=new Muxer({
+      target,
+      video:{codec:'V_VP9',width:lebar,height:tinggi,frameRate:fps}
+    });
+    const config={
+      codec:'vp09.00.10.08',
+      width:lebar,
+      height:tinggi,
+      bitrate:5000000,
+      framerate:fps
+    };
+    const dukungan=await VideoEncoder.isConfigSupported(config);
+    if(!dukungan.supported)throw new Error('Konfigurasi video tidak didukung browser ini.');
+    const encoder=new VideoEncoder({
+      output:(chunk,metadata)=>muxer.addVideoChunk(chunk,metadata),
+      error:error=>{throw error}
+    });
+    encoder.configure(config);
+    const awal=performance.now();
+    for(let i=0;i<total;i++){
+      const waktu=i*1000000/fps;
+      gambar(awal+i*1000/fps);
+      const frame=new VideoFrame(c,{timestamp:Math.round(waktu),duration:Math.round(1000000/fps)});
+      encoder.encode(frame,{keyFrame:i%(fps*2)===0});
+      frame.close();
+      if(i%30===29){
+        await encoder.flush();
+        tombol.textContent='Membuat video... '+Math.round((i+1)/total*100)+'%';
+        await new Promise(resolve=>setTimeout(resolve,0));
+      }
+    }
+    await encoder.flush();
+    encoder.close();
+    muxer.finalize();
+    const blob=new Blob([target.buffer],{type:'video/webm'});
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement('a');
+    a.href=url;
+    a.download='potret-ascii.webm';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),10000);
+  }catch(error){
+    console.error(error);
+    alert('Video belum berhasil dibuat: '+(error.message||error));
+  }finally{
+    hujan=hujanAwal;
+    mulai=performance.now();
+    exporting=false;
+    requestAnimationFrame(gambar);
+    tombol.disabled=false;
+    tombol.textContent='Unduh video';
+  }
 };
 muat(FOTO);requestAnimationFrame(gambar);
 </script>
