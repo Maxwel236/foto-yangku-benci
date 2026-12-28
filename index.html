@@ -32,7 +32,7 @@ let W,H,dots=[],kode=[],mulai=0,bawaan=true,rekam=false,hujan=[],exporting=false
 function ukuran(){const d=Math.min(devicePixelRatio||1,2);W=c.width=innerWidth*d;H=c.height=innerHeight*d}
 addEventListener('resize',ukuran);ukuran();
 
-// pengubahan
+// ubah foto menjadi huruf-huruf berwarna
 function buat(img){
   foto=img;
   const rows=Math.round(COLS*img.height/img.width);
@@ -44,7 +44,7 @@ function buat(img){
   dots=[];
   for(let j=0;j<rows;j++)for(let i=0;i<COLS;i++){
     const n=(j*COLS+i)*4,l=(p[n]*.3+p[n+1]*.6+p[n+2]*.1)/255;
-    // irenk
+    // nada sepia + pinggiran digelapkan
     const dx=(i/COLS-.5)*1.7,dy=(j/rows-.46)*1.7;
     const v=Math.max(0,Math.min(1,1.75-Math.hypot(dx,dy)*1.2));
     const t=Math.pow(l,1.35)*v;
@@ -65,7 +65,7 @@ for(let i=0;i<90;i++)hujan.push({x:Math.random(),y:Math.random(),v:.15+Math.rand
 const NAMA_INTRO=['Intro 1: Kode','Intro 2: Terminal','Intro 3: Matrix','Intro 4: Glitch','Intro 5: Radar','Intro: Tidak ada'];
 
 const halus=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)};
-// sinematikk
+// tiap sudut: [detik, posisiX, posisiY, zoom, kemiringan]
 const SUDUT=[
  ['Angle 1: Klasik',[[0,.5,.5,1,0],[8,.5,.48,1.08,0],[11,.74,.41,2.2,0],[14,.74,.39,3.8,0],[17,.27,.40,3.8,0],[20,.27,.43,2.2,0],[24,.5,.5,1,0]]],
  ['Angle 2: Miring',[[0,.5,.5,1.1,24],[8,.5,.45,1.4,24],[13,.5,.41,2.1,18],[18,.74,.39,3.4,12],[23,.5,.5,1,0]]],
@@ -122,7 +122,7 @@ function gambar(now){
   const sk=Math.min(W/art.width,H/art.height)*z;
   x.save();x.translate(W/2,H/2);x.rotate(miring*Math.PI/180);x.scale(sk,sk);x.translate(-cx*art.width,-cy*art.height);
 
-  const gambarAkhir=modeAsli?foto:art; // polos kau deck
+  const gambarAkhir=modeAsli?foto:art; // Mode Asli: foto polos tanpa huruf
   if(intro===5){
     x.globalAlpha=1;
     x.drawImage(gambarAkhir,0,0,art.width,art.height);
@@ -145,7 +145,7 @@ const tm=document.getElementById('m'),ta=document.getElementById('an');
 function perbaruiTombolUnduh(){
   const dl=document.getElementById('dl'),diam=intro===5&&anim===5;
   dl.textContent=diam?'Download foto':'Unduh video';
-  dl.disabled=diam&&modeAsli;
+  dl.disabled=diam&&modeAsli; // foto asli tanpa animasi tidak bisa diunduh
 }
 tm.onclick=()=>{
   if(modeAsli){modeAsli=false;biner=false;tm.textContent='Mode: ASCII';}
@@ -197,8 +197,8 @@ document.getElementById('dl').onclick=async()=>{
   const fps=30;
   const keyframes=anim===5?[]:SUDUT[anim][1];
   const durasiAngle=keyframes.length?keyframes[keyframes.length-1][0]:0;
-  const durasiIntro=intro===5?0:3;
-  const durasi=Math.max(durasiAngle,durasiIntro,1);
+  // foto tampil penuh di detik 6,5; tanpa angle, tahan 3 detik lagi
+  const durasi=anim===5?6.5+3:durasiAngle;
   const total=Math.ceil(durasi*fps);
   const lebar=c.width,tinggi=c.height;
   const mulaiSebelumnya=mulai;
@@ -228,7 +228,7 @@ document.getElementById('dl').onclick=async()=>{
     });
     encoder.configure(config);
 
-    // loop donlod
+    // Timeline ekspor selalu dimulai dari nol agar semua intro ikut masuk.
     const awal=performance.now();
     mulai=awal;
 
