@@ -145,9 +145,17 @@ document.getElementById('dl').onclick=async()=>{
   tombol.disabled=true;
   tombol.textContent='Membuat video...';
   exporting=true;
-  const fps=30,durasi=25,total=fps*durasi;
+
+  const fps=30;
+  // Durasi mengikuti keyframe terakhir animasi angle yang sedang dipilih.
+  const keyframes=SUDUT[anim][1];
+  const durasi=Math.max(3,keyframes[keyframes.length-1][0]);
+  const total=Math.ceil(durasi*fps);
   const lebar=c.width,tinggi=c.height;
+  const mulaiSebelumnya=mulai;
   const hujanAwal=hujan.map(d=>({...d}));
+  let encoder=null;
+
   try{
     const {Muxer,ArrayBufferTarget}=await import('https://cdn.jsdelivr.net/npm/webm-muxer@5.1.4/build/webm-muxer.mjs');
     const target=new ArrayBufferTarget();
@@ -164,27 +172,41 @@ document.getElementById('dl').onclick=async()=>{
     };
     const dukungan=await VideoEncoder.isConfigSupported(config);
     if(!dukungan.supported)throw new Error('Konfigurasi video tidak didukung browser ini.');
-    const encoder=new VideoEncoder({
+
+    encoder=new VideoEncoder({
       output:(chunk,metadata)=>muxer.addVideoChunk(chunk,metadata),
-      error:error=>{throw error}
+      error:error=>console.error('VideoEncoder:',error)
     });
     encoder.configure(config);
+
+    // Timeline ekspor selalu dimulai dari nol agar semua intro ikut masuk.
     const awal=performance.now();
+    mulai=awal;
+
     for(let i=0;i<total;i++){
-      const waktu=i*1000000/fps;
-      gambar(awal+i*1000/fps);
-      const frame=new VideoFrame(c,{timestamp:Math.round(waktu),duration:Math.round(1000000/fps)});
+      const detik=i/fps;
+      const timestamp=Math.round(detik*1000000);
+      gambar(awal+detik*1000);
+
+      const frame=new VideoFrame(c,{
+        timestamp,
+        duration:Math.round(1000000/fps)
+      });
       encoder.encode(frame,{keyFrame:i%(fps*2)===0});
       frame.close();
+
       if(i%30===29){
         await encoder.flush();
         tombol.textContent='Membuat video... '+Math.round((i+1)/total*100)+'%';
         await new Promise(resolve=>setTimeout(resolve,0));
       }
     }
+
     await encoder.flush();
     encoder.close();
+    encoder=null;
     muxer.finalize();
+
     const blob=new Blob([target.buffer],{type:'video/webm'});
     const url=URL.createObjectURL(blob);
     const a=document.createElement('a');
@@ -198,14 +220,15 @@ document.getElementById('dl').onclick=async()=>{
     console.error(error);
     alert('Video belum berhasil dibuat: '+(error.message||error));
   }finally{
+    if(encoder&&encoder.state!=='closed')encoder.close();
     hujan=hujanAwal;
-    mulai=performance.now();
+    mulai=mulaiSebelumnya;
     exporting=false;
     requestAnimationFrame(gambar);
     tombol.disabled=false;
     tombol.textContent='Unduh video';
   }
-};
+};;
 muat(FOTO);requestAnimationFrame(gambar);
 </script>
 </body>
