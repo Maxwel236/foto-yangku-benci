@@ -33,12 +33,12 @@ let W,H,dots=[],kode=[],mulai=0,bawaan=true,rekam=false,hujan=[],exporting=false
 function ukuran(){const d=Math.min(devicePixelRatio||1,2);W=c.width=innerWidth*d;H=c.height=innerHeight*d}
 addEventListener('resize',ukuran);ukuran();
 
-// ===== Mode Digit: angka 0-9 super rapat, nada cokelat-merah muda, latar hitam =====
+// digit
 const dig=document.createElement('canvas'),dg=dig.getContext('2d');
 const dig2=document.createElement('canvas');
 let modeDigit=false,debu=[];
 const maskFoto=new Image();
-// ===== Hapus latar otomatis (hanya Mode Digit): sisakan manusia saja =====
+// hapus
 let pemisah=null,tiket=0,sibuk='',catatan='';
 const CDN='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
 const MODEL='https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite';
@@ -50,7 +50,7 @@ function siapkanPemisah(){
   })().catch(e=>{pemisah=null;throw e});
   return pemisah;
 }
-// rata-rata kotak cepat (integral image)
+// rendorrr
 function kotak(src,w,h,r){
   const I=new Float64Array((w+1)*(h+1)),o=new Float32Array(w*h);
   for(let y=0;y<h;y++){let b=0;for(let X=0;X<w;X++){b+=src[y*w+X];I[(y+1)*(w+1)+X+1]=I[y*(w+1)+X+1]+b}}
@@ -59,7 +59,7 @@ function kotak(src,w,h,r){
       o[y*w+X]=(I[y1*(w+1)+x1]-I[y0*(w+1)+x1]-I[y1*(w+1)+x0]+I[y0*(w+1)+x0])/((x1-x0)*(y1-y0))}}
   return o;
 }
-// guided filter: tepi mask ditempelkan ke tepi asli foto (rambut, bahu, jilbab)
+// generet
 function haluskanTepi(I,P,w,h){
   const r=7,eps=.001,N=w*h,IP=new Float32Array(N),II=new Float32Array(N);
   for(let i=0;i<N;i++){IP[i]=I[i]*P[i];II[i]=I[i]*I[i]}
@@ -70,7 +70,7 @@ function haluskanTepi(I,P,w,h){
   for(let i=0;i<N;i++)o[i]=halus((mA[i]*I[i]+mB[i]-.2)/.68);
   return o;
 }
-// buang benda terpisah & tambal lubang di dalam tubuh
+// gerred 2
 function rapikan(a,w,h){
   const N=w*h,antre=new Int32Array(N);
   function pulau(isi){
@@ -93,7 +93,7 @@ function rapikan(a,w,h){
   for(const l of pulau(false))if(!l.tepi&&l.px.length<N*.015)for(const i of l.px)a[i]=1;
   return a;
 }
-// model utama: MODNet (matting khusus manusia)
+// khusus uwong
 let modnet=null;
 function siapkanModnet(){
   if(!modnet)modnet=(async()=>{
@@ -114,7 +114,7 @@ async function alfaModnet(k){
   for(let i=0;i<a.length;i++)a[i]=halus((m.data[i*m.channels]/255-.06)/.7);
   return a;
 }
-// cadangan bila MODNet gagal dimuat
+// bek ap
 async function alfaCadangan(k,g){
   const hasil=(await siapkanPemisah()).segment(k);
   const latar=hasil.confidenceMasks[0].getAsFloat32Array();
@@ -131,7 +131,7 @@ async function buatMask(img){
   if(u.status==='rejected'&&c.status==='rejected')throw u.reason;
   const a=u.value||c.value;
   if(u.value&&c.value){
-    const dekat=kotak(u.value,w,h,30); // tambahan hanya di sekitar tubuh
+    const dekat=kotak(u.value,w,h,30); 
     for(let i=0;i<a.length;i++)if(dekat[i]>.03)a[i]=Math.max(a[i],c.value[i]);
   }
   rapikan(a,w,h);
@@ -144,19 +144,19 @@ async function buatMask(img){
 }
 async function siapkanDigit(img){
   const nomor=++tiket;catatan='';
-  if(img.src===FOTO&&maskFoto.width)img.mask=maskFoto; // foto bawaan: mask sudah tertanam
+  if(img.src===FOTO&&maskFoto.width)img.mask=maskFoto; 
   if(!img.mask){
     mulai=0;sibuk='Memisahkan orang dari latar...';
     try{img.mask=await buatMask(img)}
     catch(e){console.error(e);catatan=e.message==='kosong'?'Orang tidak terdeteksi, latar tidak dihapus':'Hapus latar gagal dimuat, cek koneksi internet'}
-    if(nomor!==tiket)return; // foto/mode sudah diganti
+    if(nomor!==tiket)return; 
   }
   sibuk='';buatDigit(img);mulai=performance.now();
 }
 
 function buatDigit(img){
   const asp=img.height/img.width;
-  // 1) warna halus: hitung nada per piksel
+  // warna muluss
   const w=900,h=Math.round(w*asp);
   const k=document.createElement('canvas');k.width=w;k.height=h;
   const g=k.getContext('2d',{willReadFrequently:true});
@@ -167,30 +167,30 @@ function buatDigit(img){
   const im=g.getImageData(0,0,w,h),p=im.data,N=w*h;
   const L=new Float32Array(N),I=new Float64Array((w+1)*(h+1));
   for(let y=0;y<h;y++){let baris=0;for(let X=0;X<w;X++){const n=y*w+X;L[n]=(p[n*4]*.3+p[n*4+1]*.59+p[n*4+2]*.11)/255;baris+=L[n];I[(y+1)*(w+1)+X+1]=I[y*(w+1)+X+1]+baris}}
-  // peta nada: [terang, R, G, B] diambil dari warna di video
+  // rjb
   const PETA=[[0,0,0,0],[.12,14,9,11],[.3,68,48,49],[.5,146,112,104],[.7,210,175,156],[.86,235,207,184],[1,246,224,204]];
   const R=9;
   for(let y=0;y<h;y++)for(let X=0;X<w;X++){
     const n=y*w+X,x0=Math.max(0,X-R),x1=Math.min(w,X+R+1),y0=Math.max(0,y-R),y1=Math.min(h,y+R+1);
     const rata=(I[y1*(w+1)+x1]-I[y0*(w+1)+x1]-I[y1*(w+1)+x0]+I[y0*(w+1)+x0])/((x1-x0)*(y1-y0));
-    let l=L[n]+(L[n]-rata)*.85; // pertajam mata, alis, bibir
+    let l=L[n]+(L[n]-rata)*.85; 
     l=Math.pow(Math.max(0,Math.min(1,(l-.04)*1.1)),1.04);
     const u=X/w,v=y/h;
     let f;
     if(m){f=halus((m[n*4]/255-.04)/.92)}
-    else f=halus(1.65-Math.hypot((u-.5)*1.8,(v-.44)*1.55)*1.35); // foto lain: tepi digelapkan
-    if(m)l=.14+l*.86; // baju gelap tetap terlihat
-    else f*=1-.78*halus((v-.6)/.4); // tanpa mask: bawah memudar
+    else f=halus(1.65-Math.hypot((u-.5)*1.8,(v-.44)*1.55)*1.35); // hytamkan
+    if(m)l=.14+l*.86; 
+    else f*=1-.78*halus((v-.6)/.4); 
     l*=f;
     let j=1;while(j<PETA.length-1&&l>PETA[j][0])j++;
     const A=PETA[j-1],B=PETA[j],e=Math.max(0,Math.min(1,(l-A[0])/(B[0]-A[0])));
-    const merah=Math.max(-8,Math.min(14,((p[n*4]-p[n*4+2])-45)*.22))*l; // rona pipi & bibir
+    const merah=Math.max(-8,Math.min(14,((p[n*4]-p[n*4+2])-45)*.22))*l; // rona
     p[n*4]=A[1]+(B[1]-A[1])*e+merah;
     p[n*4+1]=A[2]+(B[2]-A[2])*e-merah*.25;
     p[n*4+2]=A[3]+(B[3]-A[3])*e;
   }
   g.putImageData(im,0,0);
-  // 2) lapisan angka
+  // lapisan angka
   const KOL=440,DW=KOL*7,DH=Math.round(DW*asp);
   dig.width=DW;dig.height=DH;
   const atlas=document.createElement('canvas');atlas.width=100;atlas.height=12;
@@ -207,11 +207,11 @@ function buatDigit(img){
   dg.globalCompositeOperation='destination-over';dg.globalAlpha=1;
   const gelap=document.createElement('canvas');gelap.width=w;gelap.height=h;
   const q=gelap.getContext('2d');q.drawImage(k,0,0);q.fillStyle='rgba(8,3,3,.55)';q.fillRect(0,0,w,h);
-  dg.drawImage(gelap,0,0,DW,DH); // celah antar angka
+  dg.drawImage(gelap,0,0,DW,DH); 
   dg.globalCompositeOperation='source-over';
   dig2.width=DW>>1;dig2.height=DH>>1;
   const d2=dig2.getContext('2d');d2.imageSmoothingQuality='high';d2.drawImage(dig,0,0,dig2.width,dig2.height);
-  // 3) butiran untuk animasi pusaran
+  // animasi
   art.width=COLS*S;art.height=Math.round(COLS*asp)*S;
   debu=[];
   const warna=g.getImageData(0,0,w,h).data;
@@ -226,7 +226,7 @@ function buatDigit(img){
       w:'rgb('+Math.min(255,warna[n]+28)+','+Math.min(255,warna[n+1]+22)+','+Math.min(255,warna[n+2]+18)+')'});
   }
 }
-// gelombang halus: digambar langsung ke kanvas utama agar ringan
+// gelombang
 function gelombang(sumber,t,kuat){
   const n=64,sh=sumber.height/n,dh=art.height/n;
   for(let i=0;i<n;i++){
@@ -234,7 +234,7 @@ function gelombang(sumber,t,kuat){
     x.drawImage(sumber,0,i*sh,sumber.width,sh,geser,i*dh,art.width,dh+1);
   }
 }
-// pita cahaya yang menyapu pelan (latar hitam tetap hitam)
+// caahaya
 function cahaya(t){
   const gr=x.createLinearGradient(0,0,art.width,art.height*.18);
   for(let i=0;i<=16;i++){
@@ -248,7 +248,7 @@ function gambarDigit(t,sk){
   const p=intro===5?2:(t-2)/4.5;
   if(p>=1.3){gelombang(sumber,t,halus((p-1.3)/.4));cahaya(t);return}
   if(p<=0)return;
-  // gambar terungkap dari kanan ke kiri
+  // susun
   const n=48,lw=sumber.width/n,aw=art.width/n;
   for(let i=0;i<n;i++){
     const al=halus((p-(1-(i+.5)/n)*.5-.38)/.3);
@@ -266,7 +266,7 @@ function gambarDigit(t,sk){
   cahaya(t);
 }
 
-// ubah foto menjadi huruf-huruf berwarna
+// diubah
 function buat(img){
   foto=img;
   if(modeDigit){siapkanDigit(img);return}
@@ -280,7 +280,7 @@ function buat(img){
   dots=[];
   for(let j=0;j<rows;j++)for(let i=0;i<COLS;i++){
     const n=(j*COLS+i)*4,l=(p[n]*.3+p[n+1]*.6+p[n+2]*.1)/255;
-    // nada sepia + pinggiran digelapkan
+    // nada
     const dx=(i/COLS-.5)*1.7,dy=(j/rows-.46)*1.7;
     const v=Math.max(0,Math.min(1,1.75-Math.hypot(dx,dy)*1.2));
     const t=Math.pow(l,1.35)*v;
@@ -363,7 +363,7 @@ function gambar(now){
   const sk=Math.min(W/art.width,H/art.height)*z;
   x.save();x.translate(W/2,H/2);x.rotate(miring*Math.PI/180);x.scale(sk,sk);x.translate(-cx*art.width,-cy*art.height);
 
-  const gambarAkhir=modeAsli?foto:art; // Mode Asli: foto polos tanpa huruf
+  const gambarAkhir=modeAsli?foto:art; // polos
   if(modeDigit){
     gambarDigit(t,sk);
   }else if(intro===5){
@@ -389,7 +389,7 @@ const tm=document.getElementById('m'),ta=document.getElementById('an');
 function perbaruiTombolUnduh(){
   const dl=document.getElementById('dl'),diam=intro===5&&anim===5;
   dl.textContent=diam?'Download foto':'Unduh video';
-  dl.disabled=diam&&modeAsli; // foto asli tanpa animasi tidak bisa diunduh
+  dl.disabled=diam&&modeAsli; // gaiso diunduh
 }
 tm.onclick=()=>{
   if(modeDigit){modeDigit=false;tm.textContent='Mode: ASCII';}
@@ -442,7 +442,7 @@ document.getElementById('dl').onclick=async()=>{
   const fps=30;
   const keyframes=anim===5?[]:SUDUT[anim][1];
   const durasiAngle=keyframes.length?keyframes[keyframes.length-1][0]:0;
-  // foto tampil penuh di detik 6,5; tanpa angle, tahan 3 detik lagi
+  
   const durasi=anim===5?6.5+3:durasiAngle;
   const total=Math.ceil(durasi*fps);
   const lebar=c.width,tinggi=c.height;
@@ -473,7 +473,7 @@ document.getElementById('dl').onclick=async()=>{
     });
     encoder.configure(config);
 
-    // Timeline ekspor selalu dimulai dari nol agar semua intro ikut masuk.
+    // eksp
     const awal=performance.now();
     mulai=awal;
 
