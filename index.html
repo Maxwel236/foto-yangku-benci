@@ -179,7 +179,7 @@ document.getElementById('dl').onclick=async()=>{
     c.toBlob(blob=>{
       if(!blob){alert('Foto gagal dibuat.');mulai=simpanMulai;return;}
       const url=URL.createObjectURL(blob),a=document.createElement('a');
-      a.href=url;a.download='potret-ascii.png';
+      a.href=url;a.download='sesi-potret-yangku-benci.png';
       document.body.appendChild(a);a.click();a.remove();
       setTimeout(()=>URL.revokeObjectURL(url),10000);
       mulai=simpanMulai;hujan=simpanHujan;
@@ -260,7 +260,7 @@ document.getElementById('dl').onclick=async()=>{
     const url=URL.createObjectURL(blob);
     const a=document.createElement('a');
     a.href=url;
-    a.download='sesi-poteret-yang-selalu-akoh-benci.webm';
+    a.download='sesi-video-yang-selalu-akoh-benci.webm';
     document.body.appendChild(a);
     a.click();
     a.remove();
