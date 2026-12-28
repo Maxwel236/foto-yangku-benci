@@ -70,27 +70,39 @@ function haluskanTepi(I,P,w,h){
   for(let i=0;i<N;i++)o[i]=halus((mA[i]*I[i]+mB[i]-.2)/.68);
   return o;
 }
-// buang benda terpisah & tambal lubang di dalam tubuh
+// Bersihkan noise kecil saja. Bagian tubuh yang terpisah tetap dipertahankan,
+// sedangkan lubang besar tidak ditambal agar benda di sela tubuh tidak ikut muncul.
 function rapikan(a,w,h){
-  const N=w*h,antre=new Int32Array(N);
-  function pulau(isi){
-    const tanda=new Uint8Array(N),daftar=[];
+  const N=w*h,antre=new Int32Array(N),batasKecil=Math.max(20,Math.round(N*.000025));
+  function pulau(isi,aksi){
+    const tanda=new Uint8Array(N);
     for(let s=0;s<N;s++){
       if(tanda[s]||(a[s]>.5)!==isi)continue;
       let n=0,u=0,tepi=false;antre[n++]=s;tanda[s]=1;
       while(u<n){
         const i=antre[u++],X=i%w,y=i/w|0;
         if(!X||!y||X===w-1||y===h-1)tepi=true;
-        for(const j of [X?i-1:-1,X<w-1?i+1:-1,i-w,i+w])
-          if(j>=0&&j<N&&!tanda[j]&&(a[j]>.5)===isi){tanda[j]=1;antre[n++]=j}
+        // 8 arah agar rambut, jari, dan tepi pakaian diagonal tidak terputus.
+        // Tetangga diperiksa langsung supaya tidak membuat array baru untuk setiap piksel.
+        let j;
+        if(X>0){j=i-1;if(!tanda[j]&&(a[j]>.5)===isi){tanda[j]=1;antre[n++]=j}}
+        if(X<w-1){j=i+1;if(!tanda[j]&&(a[j]>.5)===isi){tanda[j]=1;antre[n++]=j}}
+        if(y>0){j=i-w;if(!tanda[j]&&(a[j]>.5)===isi){tanda[j]=1;antre[n++]=j}}
+        if(y<h-1){j=i+w;if(!tanda[j]&&(a[j]>.5)===isi){tanda[j]=1;antre[n++]=j}}
+        if(X>0&&y>0){j=i-w-1;if(!tanda[j]&&(a[j]>.5)===isi){tanda[j]=1;antre[n++]=j}}
+        if(X<w-1&&y>0){j=i-w+1;if(!tanda[j]&&(a[j]>.5)===isi){tanda[j]=1;antre[n++]=j}}
+        if(X>0&&y<h-1){j=i+w-1;if(!tanda[j]&&(a[j]>.5)===isi){tanda[j]=1;antre[n++]=j}}
+        if(X<w-1&&y<h-1){j=i+w+1;if(!tanda[j]&&(a[j]>.5)===isi){tanda[j]=1;antre[n++]=j}}
       }
-      daftar.push({px:antre.slice(0,n),tepi});
+      aksi(n,tepi);
     }
-    return daftar;
   }
-  const orang=pulau(true),besar=Math.max(0,...orang.map(o=>o.px.length));
-  for(const o of orang)if(o.px.length<besar*.15)for(const i of o.px)a[i]=0;
-  for(const l of pulau(false))if(!l.tepi&&l.px.length<N*.015)for(const i of l.px)a[i]=1;
+  pulau(true,(n)=>{if(n<batasKecil){/* hapus bintik prediksi kecil */ for(let j=0;j<n;j++)a[antre[j]]=0}});
+  const batasLubang=Math.max(12,Math.round(N*.00002));
+  pulau(false,(n,tepi)=>{
+    // Hanya lubang sangat kecil yang ditutup; area besar dibiarkan transparan.
+    if(!tepi&&n<batasLubang){for(let j=0;j<n;j++)a[antre[j]]=1}
+  });
   return a;
 }
 // model utama: MODNet (matting khusus manusia)
@@ -114,13 +126,27 @@ async function alfaModnet(k){
   for(let i=0;i<a.length;i++)a[i]=halus((m.data[i*m.channels]/255-.12)/.76);
   return a;
 }
-// cadangan bila MODNet gagal dimuat
-async function alfaCadangan(k,g){
+// Peta manusia dari MediaPipe: rambut, kulit, wajah, dan pakaian.
+// Kategori aksesori/lainnya sengaja tidak digabungkan sebagai tubuh manusia.
+async function alfaPetaManusia(k){
   const hasil=(await siapkanPemisah()).segment(k);
-  const latar=hasil.confidenceMasks[0].getAsFloat32Array();
+  try{
+    const masks=hasil.confidenceMasks;
+    if(!masks||masks.length<5)throw new Error('Mask manusia tidak lengkap');
+    const rambut=masks[1].getAsFloat32Array();
+    const kulitTubuh=masks[2].getAsFloat32Array();
+    const kulitWajah=masks[3].getAsFloat32Array();
+    const pakaian=masks[4].getAsFloat32Array();
+    const N=k.width*k.height,orang=new Float32Array(N);
+    for(let i=0;i<N;i++)orang[i]=Math.min(1,rambut[i]+kulitTubuh[i]+kulitWajah[i]+pakaian[i]);
+    return orang;
+  }finally{hasil.close()}
+}
+// Cadangan bila MODNet gagal dimuat.
+async function alfaCadangan(k,g){
+  const orang=await alfaPetaManusia(k);
   const w=k.width,h=k.height,d=g.getImageData(0,0,w,h).data,N=w*h,I=new Float32Array(N),P=new Float32Array(N);
-  for(let i=0;i<N;i++){I[i]=(d[i*4]*.3+d[i*4+1]*.59+d[i*4+2]*.11)/255;P[i]=1-latar[i]}
-  hasil.close();
+  for(let i=0;i<N;i++){I[i]=(d[i*4]*.3+d[i*4+1]*.59+d[i*4+2]*.11)/255;P[i]=orang[i]}
   return haluskanTepi(I,P,w,h);
 }
 async function buatMask(img){
@@ -128,7 +154,18 @@ async function buatMask(img){
   const k=document.createElement('canvas');k.width=w;k.height=h;
   const g=k.getContext('2d',{willReadFrequently:true});g.drawImage(img,0,0,w,h);
   let a;
-  try{a=await alfaModnet(k)}catch(e){console.warn(e);a=await alfaCadangan(k,g)}
+  try{
+    a=await alfaModnet(k);
+    // Gabungkan matting halus MODNet dengan peta kelas manusia.
+    // Ini menekan benda/aksesori yang keliru terbaca sebagai foreground.
+    try{
+      const orang=await alfaPetaManusia(k);
+      for(let i=0;i<a.length;i++){
+        const keyakinan=halus((orang[i]-.14)/.52);
+        a[i]*=.015+.985*keyakinan;
+      }
+    }catch(e){console.warn('Penyempurnaan mask manusia dilewati:',e)}
+  }catch(e){console.warn(e);a=await alfaCadangan(k,g)}
   rapikan(a,w,h);
   let luas=0;for(const v of a)luas+=v;
   if(luas/a.length<.02)throw new Error('kosong');
